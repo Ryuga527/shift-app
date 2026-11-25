@@ -119,6 +119,10 @@
           <div class="text-3xl">👤</div>  
           <h2 class="font-bold text-base text-slate-900">シフト希望を提出する</h2>  
           <p class="text-xs text-slate-400">お名前を選び、暗証番号を入力してください</p>  
+          <!-- 現在受付中の半月期間バッジ -->  
+          <div class="pt-1">  
+            <span id="gateCurrentPeriodBadge" class="inline-block bg-indigo-50 text-indigo-700 border border-indigo-200 text-[11px] font-bold px-2.5 py-1 rounded-full"></span>  
+          </div>  
         </div>  
   
         <div class="space-y-3">  
@@ -165,6 +169,17 @@
           <button onclick="staffLogout()" class="text-[11px] text-slate-500 hover:text-rose-600 border border-slate-200 px-2 py-1 rounded">切替(別の人)</button>  
         </div>  
       </div>  
+
+      <!-- 半月ごとの提出対象期間バナー -->  
+      <div class="bg-indigo-50 border border-indigo-200 rounded-xl p-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1.5">  
+        <div>  
+          <div class="flex items-center gap-1.5">  
+            <span class="bg-indigo-600 text-white text-[10px] font-bold px-2 py-0.5 rounded-full">現在の提出期間</span>  
+            <span id="staffPeriodTitle" class="font-extrabold text-sm text-indigo-950"></span>  
+          </div>  
+          <p id="staffPeriodSub" class="text-[11px] text-indigo-700 mt-1"></p>  
+        </div>  
+      </div>  
   
       <div id="staffDaysList" class="space-y-2 max-h-[500px] overflow-y-auto pr-1"></div>  
   
@@ -182,7 +197,7 @@
           class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-3 rounded-xl text-sm shadow-md transition flex items-center justify-center gap-2"  
         >  
           <span>📤</span>  
-          <span>シフト希望を確定・送信する</span>  
+          <span id="btnSubmitShiftLabel">シフト希望を確定・送信する</span>  
         </button>  
       </div>  
     </div>  
@@ -239,6 +254,7 @@
             <select id="selYear" onchange="changeDate()" class="border border-slate-300 rounded px-2 py-1 text-xs font-bold">  
               <option value="2026">2026年</option>  
               <option value="2027">2027年</option>  
+              <option value="2028">2028年</option>  
             </select>  
             <select id="selMonth" onchange="changeDate()" class="border border-slate-300 rounded px-2 py-1 text-xs font-bold"></select>  
           </div>  
@@ -428,7 +444,18 @@
     ];  
   
     const WEEKDAYS = ['日', '月', '火', '水', '木', '金', '土'];  
-    const HOLIDAYS = { '2026-11-03': '文化の日', '2026-11-23': '勤労感謝の日' };  
+    const HOLIDAYS = {  
+      '2026-01-01': '元日', '2026-01-12': '成人の日', '2026-02-11': '建国記念の日', '2026-02-23': '天皇誕生日',  
+      '2026-03-20': '春分の日', '2026-04-29': '昭和の日', '2026-05-03': '憲法記念日', '2026-05-04': 'みどりの日',  
+      '2026-05-05': 'こどもの日', '2026-05-06': '振替休日', '2026-07-20': '海の日', '2026-08-11': '山の日',  
+      '2026-09-21': '敬老の日', '2026-09-22': '国民の休日', '2026-09-23': '秋分の日', '2026-10-12': 'スポーツの日',  
+      '2026-11-03': '文化の日', '2026-11-23': '勤労感謝の日',  
+      '2027-01-01': '元日', '2027-01-11': '成人の日', '2027-02-11': '建国記念の日', '2027-02-23': '天皇誕生日',  
+      '2027-03-21': '春分の日', '2027-03-22': '振替休日', '2027-04-29': '昭和の日', '2027-05-03': '憲法記念日',  
+      '2027-05-04': 'みどりの日', '2027-05-05': 'こどもの日', '2027-07-19': '海の日', '2027-08-11': '山の日',  
+      '2027-09-20': '敬老の日', '2027-09-23': '秋分の日', '2027-10-11': 'スポーツの日', '2027-11-03': '文化の日',  
+      '2027-11-23': '勤労感謝の日'  
+    };  
   
     let state = {  
       shopName: '',  
@@ -438,7 +465,7 @@
       year: 2026,  
       month: 11,  
       isPublished: false,  
-      staff: [], // 初期ダミー名前を完全削除（空配列で開始）  
+      staff: [],  
       staffPins: {},  
       closedWeekdays: [1, 2],  
       dayExceptions: {},  
@@ -450,6 +477,62 @@
     let adminViewTab = 'final';  
     let adminHasUnsavedChanges = false;  
     let staffDraftShifts = {};  
+
+    // ==========================================  
+    // 半月ごとのスタッフ提出対象期間の自動判定（5日前切替）  
+    // ==========================================  
+    // ・前半（1日〜15日）の終了5日前（10日）になったら → 当月「後半（16日〜月末）」に自動切替
+    // ・後半（16日〜月末）の終了5日前（月末日 - 5日 ※例:30日の月なら25日）になったら → 翌月「前半（1日〜15日）」に自動切替
+    function getStaffSubmissionTarget(now = new Date()) {  
+      const y = now.getFullYear();  
+      const m = now.getMonth() + 1;  
+      const d = now.getDate();  
+      const lastDayOfCurrentMonth = new Date(y, m, 0).getDate();  
+      const secondHalfSwitchDay = 10; // 15日の5日前（10日）から後半へ切替
+      const nextMonthFirstHalfSwitchDay = Math.min(25, lastDayOfCurrentMonth - 5); // 月末の5日前（11月なら25日）から翌月前半へ切替
+
+      let targetYear = y;  
+      let targetMonth = m;  
+      let half = 'first'; // 'first' (1〜15日) | 'second' (16〜月末)  
+      let nextSwitchHint = '';  
+
+      if (d < secondHalfSwitchDay) {  
+        // 当月 前半（1日〜15日）  
+        targetYear = y;  
+        targetMonth = m;  
+        half = 'first';  
+        nextSwitchHint = `${m}月${secondHalfSwitchDay}日から「${m}月16日〜月末」の提出に自動切替されます`;  
+      } else if (d < nextMonthFirstHalfSwitchDay) {  
+        // 当月 後半（16日〜月末）  
+        targetYear = y;  
+        targetMonth = m;  
+        half = 'second';  
+        const nextM = m === 12 ? 1 : m + 1;  
+        nextSwitchHint = `${m}月${nextMonthFirstHalfSwitchDay}日から「${nextM}月1日〜15日」の提出に自動切替されます`;  
+      } else {  
+        // 翌月 前半（1日〜15日）  
+        targetYear = m === 12 ? y + 1 : y;  
+        targetMonth = m === 12 ? 1 : m + 1;  
+        half = 'first';  
+        nextSwitchHint = `${targetMonth}月${secondHalfSwitchDay}日から「${targetMonth}月16日〜月末」の提出に自動切替されます`;  
+      }  
+
+      const allMonthDays = getDaysForYearMonth(targetYear, targetMonth);  
+      const lastDay = allMonthDays.length;  
+      const days = half === 'first' ? allMonthDays.slice(0, 15) : allMonthDays.slice(15);  
+      const periodText = half === 'first' ? '1日〜15日（前半）' : `16日〜${lastDay}日（後半）`;  
+      const fullLabel = `${targetYear}年${targetMonth}月 ${periodText}`;  
+
+      return {  
+        year: targetYear,  
+        month: targetMonth,  
+        half,  
+        days,  
+        periodText,  
+        fullLabel,  
+        nextSwitchHint  
+      };  
+    }  
   
     // ==========================================  
     // クラウド同期  
@@ -539,6 +622,12 @@
       } else {  
         statusText.textContent = '○ 作成中（非公開）';  
         statusText.className = 'text-[11px] font-medium text-emerald-100';  
+      }  
+
+      const target = getStaffSubmissionTarget();  
+      const gateBadge = document.getElementById('gateCurrentPeriodBadge');  
+      if (gateBadge) {  
+        gateBadge.textContent = `📅 現在受付中: ${target.fullLabel}`;  
       }  
     }  
   
@@ -767,7 +856,7 @@
     }  
   
     // ==========================================  
-    // スタッフ個別ログイン・下書き管理  
+    // スタッフ個別ログイン・下書き管理（半月単位）  
     // ==========================================  
     function renderLoginStaffSelect() {  
       const sel = document.getElementById('loginStaffSelect');  
@@ -799,8 +888,8 @@
         document.getElementById('staffPinInput').value = '';  
           
         staffDraftShifts = {};  
-        const days = getDays();  
-        days.forEach(d => {  
+        const target = getStaffSubmissionTarget();  
+        target.days.forEach(d => {  
           const key = `${staffName}_${d.dateKey}`;  
           if (state.originalShifts[key] !== undefined) {  
             staffDraftShifts[d.dateKey] = state.originalShifts[key];  
@@ -852,8 +941,8 @@
     async function submitStaffShiftDraft() {  
       if (!state.loggedStaff) return;  
   
-      const days = getDays();  
-      days.forEach(d => {  
+      const target = getStaffSubmissionTarget();  
+      target.days.forEach(d => {  
         const key = `${state.loggedStaff}_${d.dateKey}`;  
         if (staffDraftShifts[d.dateKey]) {  
           state.shifts[key] = staffDraftShifts[d.dateKey];  
@@ -868,10 +957,10 @@
       renderAll();  
   
       const notice = document.getElementById('draftNotice');  
-      notice.textContent = '✅ シフト希望を送信・保存しました！';  
+      notice.textContent = `✅ ${target.fullLabel} のシフト希望を送信・保存しました！`;  
       notice.className = 'text-xs text-emerald-600 font-bold';  
   
-      alert(`【${state.loggedStaff}さん】\nシフト希望の送信が完了しました！`);  
+      alert(`【${state.loggedStaff}さん】\n${target.fullLabel} のシフト希望の送信が完了しました！`);  
     }  
   
     // ==========================================  
@@ -935,8 +1024,9 @@
         adminView.classList.add('hidden');  
         btnOpenLogin.classList.remove('hidden');  
         adminNavGroup.classList.add('hidden');  
-        document.getElementById('headerTitle').textContent = 'シフト希望提出';  
-        document.getElementById('headerSub').textContent = '17:00〜20:00入り・ALL / 確定送信対応';  
+        const target = getStaffSubmissionTarget();  
+        document.getElementById('headerTitle').textContent = 'シフト希望提出（半月ごと）';  
+        document.getElementById('headerSub').textContent = `${target.fullLabel} 受付中`;  
         document.getElementById('currentStaffBadge').textContent = state.loggedStaff;  
         renderStaffList();  
       } else {  
@@ -1040,12 +1130,12 @@
       });  
     }  
   
-    function getDays() {  
-      const total = new Date(state.year, state.month, 0).getDate();  
+    function getDaysForYearMonth(year, month) {  
+      const total = new Date(year, month, 0).getDate();  
       const list = [];  
       for (let d = 1; d <= total; d++) {  
-        const dateKey = `${state.year}-${String(state.month).padStart(2, '0')}-${String(d).padStart(2, '0')}`;  
-        const dow = new Date(state.year, state.month - 1, d).getDay();  
+        const dateKey = `${year}-${String(month).padStart(2, '0')}-${String(d).padStart(2, '0')}`;  
+        const dow = new Date(year, month - 1, d).getDay();  
         const isWeekdayClosed = state.closedWeekdays.includes(dow);  
         const exc = state.dayExceptions[dateKey];  
         const isClosed = exc === 'open' ? false : (exc === 'closed' ? true : isWeekdayClosed);  
@@ -1053,6 +1143,10 @@
         list.push({ day: d, dow, dowName: WEEKDAYS[dow], dateKey, isClosed, isWeekdayClosed, exc, isHoliday });  
       }  
       return list;  
+    }  
+
+    function getDays() {  
+      return getDaysForYearMonth(state.year, state.month);  
     }  
   
     function renderAll() {  
@@ -1191,15 +1285,20 @@
     }  
   
     // ==========================================  
-    // スタッフ提出画面描画  
+    // スタッフ提出画面描画（半月ごと・5日前自動切替）  
     // ==========================================  
     function renderStaffList() {  
       if (!state.loggedStaff) return;  
+      const target = getStaffSubmissionTarget();  
+
+      document.getElementById('staffPeriodTitle').textContent = target.fullLabel;  
+      document.getElementById('staffPeriodSub').textContent = `※${target.nextSwitchHint}（前の期間は編集不可）`;  
+      document.getElementById('btnSubmitShiftLabel').textContent = `${target.fullLabel} の希望を確定・送信する`;  
+
       const list = document.getElementById('staffDaysList');  
       list.innerHTML = '';  
   
-      const days = getDays();  
-      days.forEach(d => {  
+      target.days.forEach(d => {  
         const curVal = staffDraftShifts[d.dateKey] !== undefined   
           ? staffDraftShifts[d.dateKey]   
           : (state.originalShifts[`${state.loggedStaff}_${d.dateKey}`] || state.shifts[`${state.loggedStaff}_${d.dateKey}`] || '');  
@@ -1210,7 +1309,7 @@
         }`;  
   
         let label = `<div class="flex items-center gap-2">  
-          <span class="font-bold w-6 text-right">${d.day}日</span>  
+          <span class="font-bold w-12 text-right">${target.month}/${d.day}</span>  
           <span class="px-1.5 py-0.5 rounded text-[10px] font-bold ${d.dow === 0 || d.isHoliday ? 'bg-rose-100 text-rose-700' : d.dow === 6 ? 'bg-blue-100 text-blue-700' : 'bg-slate-100'}">(${d.dowName})</span>  
           ${d.exc === 'open' ? '<span class="text-[9px] bg-emerald-100 text-emerald-800 px-1 rounded">特別営</span>' : ''}  
           ${d.isClosed ? '<span class="text-[9px] bg-slate-200 text-slate-600 px-1 rounded">休み</span>' : ''}  
@@ -1244,16 +1343,16 @@
   
     function copyLineFormat() {  
       if (!state.loggedStaff) return;  
-      const days = getDays();  
-      let text = `【シフト希望】${state.loggedStaff} (${state.year}年${state.month}月)\n`;  
-      days.forEach(d => {  
+      const target = getStaffSubmissionTarget();  
+      let text = `【シフト希望】${state.loggedStaff} (${target.fullLabel})\n`;  
+      target.days.forEach(d => {  
         if (d.isClosed) return;  
         const val = staffDraftShifts[d.dateKey] !== undefined   
           ? staffDraftShifts[d.dateKey]   
           : state.originalShifts[`${state.loggedStaff}_${d.dateKey}`];  
         if (val) {  
           const displayVal = (val === '休み' || val === 'ALL') ? val : val + '入り';  
-          text += `${d.day}日(${d.dowName}): ${displayVal}\n`;  
+          text += `${target.month}/${d.day}(${d.dowName}): ${displayVal}\n`;  
         }  
       });  
       navigator.clipboard.writeText(text);  
@@ -1272,4 +1371,4 @@
     window.onload = init;  
   </script>  
 </body>  
-</html>  
+</html>
