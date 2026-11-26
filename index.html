@@ -105,12 +105,10 @@
         </div>  
         <div>  
           <h3 class="font-bold text-base" id="topCardShopTitle">完成シフト表</h3>  
-          <p class="text-xs text-emerald-100 mt-0.5">最新の確定シフトを誰でも確認できます</p>  
+          <p class="text-xs text-emerald-100 mt-0.5" id="topCardShopSub">最新の確定シフトを誰でも確認できます</p>  
         </div>  
-        <button onclick="openPublicShiftModal()" class="w-full bg-white text-emerald-800 hover:bg-emerald-50 font-bold py-2.5 rounded-xl text-xs transition shadow-sm flex items-center justify-center gap-1.5">  
-          <span>👀</span>  
-          <span>完成シフト表を見る</span>  
-        </button>  
+        <!-- 月別シフト閲覧ボタン群（通常時は当月のみ、翌月シフト提出解禁〜月末は当月＋翌月の2ボタン表示） -->  
+        <div id="publicShiftButtonsContainer" class="space-y-2"></div>  
       </div>  
   
       <!-- スタッフ希望提出ログインカード -->  
@@ -156,7 +154,7 @@
     <!-- 1. スタッフシフト提出画面（ログイン後）     -->  
     <!-- ========================================== -->  
     <div id="staffView" class="hidden max-w-xl mx-auto bg-white rounded-xl shadow-sm border border-slate-200 p-5 space-y-4">  
-      <div class="flex items-center justify-between border-b border-slate-100 pb-3">  
+      <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">  
         <div>  
           <div class="flex items-center gap-2">  
             <span class="text-xs font-bold text-slate-400">ログイン中:</span>  
@@ -165,6 +163,7 @@
           <p class="text-xs text-slate-500 mt-0.5">17:00〜20:00の入り時間（または「ALL」「休み」）を選択</p>  
         </div>  
         <div class="flex items-center gap-2">  
+          <button onclick="openPublicShiftModal()" class="text-[11px] bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200 font-bold px-2.5 py-1 rounded">👀 シフト表を見る</button>  
           <button onclick="changeStaffSelfPin()" class="text-[11px] text-indigo-600 hover:underline">🔑 PIN変更</button>  
           <button onclick="staffLogout()" class="text-[11px] text-slate-500 hover:text-rose-600 border border-slate-200 px-2 py-1 rounded">切替(別の人)</button>  
         </div>  
@@ -249,7 +248,7 @@
       <!-- 設定 ＆ 管理者確定保存コントロールバー -->  
       <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-4 space-y-3 no-print">  
         <div class="flex flex-wrap items-center justify-between gap-3">  
-          <div class="flex items-center gap-2">  
+          <div class="flex flex-wrap items-center gap-2">  
             <span class="font-bold text-xs text-slate-700">年月:</span>  
             <select id="selYear" onchange="changeDate()" class="border border-slate-300 rounded px-2 py-1 text-xs font-bold">  
               <option value="2026">2026年</option>  
@@ -257,6 +256,8 @@
               <option value="2028">2028年</option>  
             </select>  
             <select id="selMonth" onchange="changeDate()" class="border border-slate-300 rounded px-2 py-1 text-xs font-bold"></select>  
+            <!-- 今月／次の月 ワンクリック切替ボタン -->  
+            <div id="adminQuickMonthButtons" class="flex items-center gap-1 ml-1"></div>  
           </div>  
   
           <div class="flex items-center gap-1.5">  
@@ -361,12 +362,16 @@
   <!-- 完成シフト閲覧モーダル（全画面表） -->  
   <div id="publicShiftModal" class="hidden fixed inset-0 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 z-50">  
     <div class="bg-white rounded-2xl shadow-2xl max-w-5xl w-full max-h-[92vh] flex flex-col p-4 md:p-6 space-y-4">  
-      <div class="flex items-center justify-between border-b border-slate-200 pb-3">  
+      <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-3">  
         <div>  
           <span class="bg-emerald-100 text-emerald-800 text-[10px] font-bold px-2 py-0.5 rounded-full">確定シフト</span>  
           <h3 class="font-bold text-base text-slate-900 mt-0.5" id="publicModalTitle"></h3>  
         </div>  
-        <button onclick="closePublicShiftModal()" class="text-slate-400 hover:text-slate-700 text-xl font-bold p-1">✕</button>  
+        <div class="flex items-center gap-2">  
+          <!-- 解禁日〜月末の間、「その月」と「次の月」を切り替えるタブ -->  
+          <div id="publicModalMonthTabs" class="hidden flex items-center bg-slate-100 p-1 rounded-xl border border-slate-200 text-xs"></div>  
+          <button onclick="closePublicShiftModal()" class="text-slate-400 hover:text-slate-700 text-xl font-bold p-1">✕</button>  
+        </div>  
       </div>  
   
       <div class="overflow-y-auto space-y-6 flex-1 pr-1">  
@@ -456,14 +461,16 @@
       '2027-09-20': '敬老の日', '2027-09-23': '秋分の日', '2027-10-11': 'スポーツの日', '2027-11-03': '文化の日',  
       '2027-11-23': '勤労感謝の日'  
     };  
+
+    const initialNow = new Date();  
   
     let state = {  
       shopName: '',  
       isAdmin: false,  
       adminPin: '1234',  
       loggedStaff: null,  
-      year: 2026,  
-      month: 11,  
+      year: initialNow.getFullYear(),  
+      month: initialNow.getMonth() + 1,  
       isPublished: false,  
       staff: [],  
       staffPins: {},  
@@ -477,6 +484,8 @@
     let adminViewTab = 'final';  
     let adminHasUnsavedChanges = false;  
     let staffDraftShifts = {};  
+    let publicModalYear = state.year;  
+    let publicModalMonth = state.month;  
 
     // ==========================================  
     // 半月ごとのスタッフ提出対象期間の自動判定（5日前切替）  
@@ -532,6 +541,42 @@
         fullLabel,  
         nextSwitchHint  
       };  
+    }  
+
+    // ==========================================  
+    // 閲覧可能な完成シフト月リスト（翌月シフト提出解禁〜月末は「その月＋次の月」の2ヶ月分）  
+    // ==========================================  
+    function getViewableShiftMonths(now = new Date()) {  
+      const y = now.getFullYear();  
+      const m = now.getMonth() + 1;  
+      const d = now.getDate();  
+      const lastDayOfCurrentMonth = new Date(y, m, 0).getDate();  
+      const nextMonthFirstHalfSwitchDay = Math.min(25, lastDayOfCurrentMonth - 5);  
+
+      const months = [  
+        {  
+          year: y,  
+          month: m,  
+          label: `${y}年${m}月`,  
+          shortLabel: `${m}月（今月）`,  
+          isCurrent: true  
+        }  
+      ];  
+
+      // 次の月のシフト提出解禁タイミング（25日頃）から月末までは、その月と次の月の両方のシフトを見られるようにする
+      if (d >= nextMonthFirstHalfSwitchDay) {  
+        const nextY = m === 12 ? y + 1 : y;  
+        const nextM = m === 12 ? 1 : m + 1;  
+        months.push({  
+          year: nextY,  
+          month: nextM,  
+          label: `${nextY}年${nextM}月`,  
+          shortLabel: `${nextM}月（次の月）`,  
+          isCurrent: false  
+        });  
+      }  
+
+      return months;  
     }  
   
     // ==========================================  
@@ -614,7 +659,47 @@
   
     function updateTopCardHeader() {  
       const name = state.shopName ? `【${state.shopName}】` : '';  
-      document.getElementById('topCardShopTitle').textContent = `${name} ${state.year}年${state.month}月 シフト`;  
+      const viewable = getViewableShiftMonths();  
+      const btnContainer = document.getElementById('publicShiftButtonsContainer');  
+      const subEl = document.getElementById('topCardShopSub');  
+
+      if (viewable.length >= 2) {  
+        const curM = viewable[0];  
+        const nextM = viewable[1];  
+        document.getElementById('topCardShopTitle').textContent = `${name} ${curM.month}月・${nextM.month}月 シフト表`;  
+        if (subEl) {  
+          subEl.textContent = `今月（${curM.month}月）と次の月（${nextM.month}月）のシフトを確認できます`;  
+        }  
+        if (btnContainer) {  
+          btnContainer.innerHTML = `  
+            <div class="grid grid-cols-2 gap-2">  
+              <button onclick="openPublicShiftModal(${curM.year}, ${curM.month})" class="bg-white text-emerald-800 hover:bg-emerald-50 font-bold py-2.5 px-2 rounded-xl text-xs transition shadow-sm flex items-center justify-center gap-1">  
+                <span>👀</span>  
+                <span>${curM.month}月（今月）を見る</span>  
+              </button>  
+              <button onclick="openPublicShiftModal(${nextM.year}, ${nextM.month})" class="bg-emerald-900/40 hover:bg-emerald-900/60 text-white border border-white/30 font-bold py-2.5 px-2 rounded-xl text-xs transition shadow-sm flex items-center justify-center gap-1">  
+                <span>📅</span>  
+                <span>${nextM.month}月（次の月）を見る</span>  
+              </button>  
+            </div>  
+          `;  
+        }  
+      } else {  
+        const curM = viewable[0];  
+        document.getElementById('topCardShopTitle').textContent = `${name} ${curM.year}年${curM.month}月 シフト`;  
+        if (subEl) {  
+          subEl.textContent = '最新の確定シフトを誰でも確認できます';  
+        }  
+        if (btnContainer) {  
+          btnContainer.innerHTML = `  
+            <button onclick="openPublicShiftModal(${curM.year}, ${curM.month})" class="w-full bg-white text-emerald-800 hover:bg-emerald-50 font-bold py-2.5 rounded-xl text-xs transition shadow-sm flex items-center justify-center gap-1.5">  
+              <span>👀</span>  
+              <span>完成シフト表を見る（${curM.month}月）</span>  
+            </button>  
+          `;  
+        }  
+      }  
+
       const statusText = document.getElementById('publicStatusText');  
       if (state.isPublished) {  
         statusText.textContent = '● 公開中';  
@@ -661,6 +746,41 @@
   
       const now = new Date();  
       document.getElementById('printGeneratedDate').textContent = `${now.getFullYear()}/${now.getMonth() + 1}/${now.getDate()}`;  
+      renderAdminQuickMonthButtons();  
+    }  
+
+    function renderAdminQuickMonthButtons() {  
+      const container = document.getElementById('adminQuickMonthButtons');  
+      if (!container) return;  
+      const now = new Date();  
+      const curY = now.getFullYear();  
+      const curM = now.getMonth() + 1;  
+      const nextY = curM === 12 ? curY + 1 : curY;  
+      const nextM = curM === 12 ? 1 : curM + 1;  
+
+      const isCurActive = state.year === curY && state.month === curM;  
+      const isNextActive = state.year === nextY && state.month === nextM;  
+
+      container.innerHTML = `  
+        <button onclick="setAdminYearMonth(${curY}, ${curM})" class="px-2 py-1 rounded text-[11px] font-bold border transition ${  
+          isCurActive ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-slate-50 text-slate-600 border-slate-300 hover:bg-slate-100'  
+        }">今月(${curM}月)</button>  
+        <button onclick="setAdminYearMonth(${nextY}, ${nextM})" class="px-2 py-1 rounded text-[11px] font-bold border transition ${  
+          isNextActive ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-slate-50 text-slate-600 border-slate-300 hover:bg-slate-100'  
+        }">次の月(${nextM}月)</button>  
+      `;  
+    }  
+
+    function setAdminYearMonth(y, m) {  
+      if (state.year === y && state.month === m) return;  
+      if (adminHasUnsavedChanges) {  
+        if (!confirm('保存されていない変更があります。年月を切り替えますか？')) return;  
+      }  
+      state.year = y;  
+      state.month = m;  
+      document.getElementById('selYear').value = String(y);  
+      document.getElementById('selMonth').value = String(m);  
+      renderAll();  
     }  
   
     function printPdfWithCustomName() {  
@@ -719,6 +839,9 @@
     // アプリ初期化  
     // ==========================================  
     function init() {  
+      const selYear = document.getElementById('selYear');  
+      selYear.value = String(state.year);  
+
       const selMonth = document.getElementById('selMonth');  
       for (let m = 1; m <= 12; m++) {  
         const opt = document.createElement('option');  
@@ -770,19 +893,55 @@
     }  
   
     // ==========================================  
-    // トップ画面での完成シフト閲覧モーダル  
+    // トップ画面での完成シフト閲覧モーダル（当月 ＆ 解禁後は翌月も切替閲覧可）  
     // ==========================================  
-    function openPublicShiftModal() {  
+    function openPublicShiftModal(targetYear, targetMonth) {  
       if (!state.isPublished && !state.isAdmin) {  
         alert('現在シフトを作成・調整中です。\n公開されるまでもう少々お待ちください！');  
         return;  
       }  
+      const viewable = getViewableShiftMonths();  
+      if (targetYear && targetMonth) {  
+        publicModalYear = targetYear;  
+        publicModalMonth = targetMonth;  
+      } else {  
+        publicModalYear = viewable[0].year;  
+        publicModalMonth = viewable[0].month;  
+      }  
+      renderPublicModalContent();  
+      document.getElementById('publicShiftModal').classList.remove('hidden');  
+    }  
+
+    function switchPublicModalMonth(y, m) {  
+      publicModalYear = y;  
+      publicModalMonth = m;  
+      renderPublicModalContent();  
+    }  
+
+    function renderPublicModalContent() {  
       const name = state.shopName ? `【${state.shopName}】` : '';  
-      document.getElementById('publicModalTitle').textContent = `${name} ${state.year}年${state.month}月 確定シフト表`;  
-      const days = getDays();  
+      document.getElementById('publicModalTitle').textContent = `${name} ${publicModalYear}年${publicModalMonth}月 確定シフト表`;  
+
+      const viewable = getViewableShiftMonths();  
+      const tabsContainer = document.getElementById('publicModalMonthTabs');  
+      if (tabsContainer) {  
+        if (viewable.length >= 2) {  
+          tabsContainer.classList.remove('hidden');  
+          tabsContainer.innerHTML = viewable.map(vm => {  
+            const active = vm.year === publicModalYear && vm.month === publicModalMonth;  
+            return `<button onclick="switchPublicModalMonth(${vm.year}, ${vm.month})" class="px-3 py-1.5 rounded-lg font-bold transition ${  
+              active ? 'bg-emerald-600 text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'  
+            }">${vm.shortLabel}</button>`;  
+          }).join('');  
+        } else {  
+          tabsContainer.classList.add('hidden');  
+          tabsContainer.innerHTML = '';  
+        }  
+      }  
+
+      const days = getDaysForYearMonth(publicModalYear, publicModalMonth);  
       renderPublicTable('publicTableTop', days.slice(0, 15));  
       renderPublicTable('publicTableBottom', days.slice(15));  
-      document.getElementById('publicShiftModal').classList.remove('hidden');  
     }  
   
     function closePublicShiftModal() {  
