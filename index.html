@@ -288,13 +288,13 @@
           </div>
         </div>
 
-        <!-- 今月・次の月の個別公開設定バー -->
-        <div class="pt-3 border-t border-zinc-100 flex flex-wrap items-center justify-between gap-3">
-          <div class="flex flex-wrap items-center gap-2">
-            <span class="text-xs font-medium text-zinc-600 mr-1">月別公開設定</span>
-            <div id="adminPublishControls" class="flex flex-wrap items-center gap-2"></div>
+        <!-- 今月・次の月の前半／後半 個別公開設定バー -->
+        <div class="pt-3 border-t border-zinc-100 space-y-2">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span class="text-xs font-medium text-zinc-600">期間別公開設定（前半・後半）</span>
+            <span class="text-[11px] text-zinc-400">各月の前半（1〜15日）・後半（16日〜月末）ごとに公開・非公開を切り替えられます</span>
           </div>
-          <span class="text-[11px] text-zinc-400">各月の公開・非公開を個別に切り替えられます</span>
+          <div id="adminPublishControls" class="flex flex-wrap items-center gap-2.5"></div>
         </div>
 
         <!-- 管理者変更確定ステータスバー -->
@@ -355,8 +355,11 @@
         </div>
 
         <div>
-          <div class="font-bold text-[11px] text-slate-600 mb-1 px-1 flex items-center justify-between">
-            <span>【上段】 1日 〜 15日</span>
+          <div class="font-bold text-[11px] text-slate-600 mb-1 px-1 flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
+              <span>【上段】 1日 〜 15日</span>
+              <span id="adminTopHalfPubBadge" class="no-print"></span>
+            </div>
             <span class="text-[10px] text-zinc-400 font-normal no-print" id="tableSubNotice">セルをクリックして編集（右下に提出シフト表示）</span>
           </div>
           <div class="overflow-x-auto">
@@ -365,7 +368,12 @@
         </div>
 
         <div>
-          <div class="font-bold text-[11px] text-slate-600 mb-1 px-1">【下段】 16日 〜 月末</div>
+          <div class="font-bold text-[11px] text-slate-600 mb-1 px-1 flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
+              <span>【下段】 16日 〜 月末</span>
+              <span id="adminBottomHalfPubBadge" class="no-print"></span>
+            </div>
+          </div>
           <div class="overflow-x-auto">
             <table class="w-full border-collapse border border-slate-300 text-center text-xs" id="tableBottomHalf"></table>
           </div>
@@ -396,14 +404,28 @@
 
       <div id="publicModalTablesWrap" class="overflow-y-auto space-y-6 flex-1 pr-1">
         <div>
-          <div class="font-bold text-xs text-slate-600 mb-1">【上段】 1日 〜 15日</div>
-          <div class="overflow-x-auto">
+          <div class="flex items-center gap-2 mb-1">
+            <div class="font-bold text-xs text-slate-600">【上段】 1日 〜 15日</div>
+            <span id="publicTopHalfStatusBadge" class="text-[10px] font-medium px-2 py-0.5 rounded"></span>
+          </div>
+          <div id="publicTopHalfUnpublishedNotice" class="hidden py-7 px-4 rounded-xl bg-zinc-50 border border-zinc-200/80 text-center text-zinc-500 text-xs space-y-1">
+            <p class="font-medium text-zinc-700">前半（1日〜15日）のシフトは現在作成・調整中です</p>
+            <p class="text-zinc-400">公開されるまでしばらくお待ちください</p>
+          </div>
+          <div id="publicTableTopWrap" class="overflow-x-auto">
             <table class="w-full border-collapse border border-slate-300 text-center text-xs" id="publicTableTop"></table>
           </div>
         </div>
         <div>
-          <div class="font-bold text-xs text-slate-600 mb-1">【下段】 16日 〜 月末</div>
-          <div class="overflow-x-auto">
+          <div class="flex items-center gap-2 mb-1">
+            <div class="font-bold text-xs text-slate-600">【下段】 16日 〜 月末</div>
+            <span id="publicBottomHalfStatusBadge" class="text-[10px] font-medium px-2 py-0.5 rounded"></span>
+          </div>
+          <div id="publicBottomHalfUnpublishedNotice" class="hidden py-7 px-4 rounded-xl bg-zinc-50 border border-zinc-200/80 text-center text-zinc-500 text-xs space-y-1">
+            <p class="font-medium text-zinc-700" id="publicBottomHalfUnpublishedTitle">後半（16日〜月末）のシフトは現在作成・調整中です</p>
+            <p class="text-zinc-400">公開されるまでしばらくお待ちください</p>
+          </div>
+          <div id="publicTableBottomWrap" class="overflow-x-auto">
             <table class="w-full border-collapse border border-slate-300 text-center text-xs" id="publicTableBottom"></table>
           </div>
         </div>
@@ -520,19 +542,29 @@
     let publicModalMonth = state.month;
 
     // ==========================================
-    // 月別の公開・非公開ステータス管理
-    // （GAS側の既存フィールド dayExceptions 内に __pub_YYYY-MM として永続化）
+    // 半月（前半・後半）別の公開・非公開ステータス管理
+    // （GAS側の既存フィールド dayExceptions 内に __pub_YYYY-MM_first / _second として永続化）
     // ==========================================
     function getMonthPublishKey(year, month) {
       return `__pub_${year}-${String(month).padStart(2, '0')}`;
     }
 
-    function isMonthPublished(year, month) {
-      const key = getMonthPublishKey(year, month);
-      const val = state.dayExceptions[key];
-      if (val === 'published') return true;
-      if (val === 'draft') return false;
-      // 未設定時の後方互換：今月のみ既存の state.isPublished を引き継ぐ
+    function getHalfPublishKey(year, month, half) {
+      return `__pub_${year}-${String(month).padStart(2, '0')}_${half}`;
+    }
+
+    function isHalfPublished(year, month, half) {
+      const halfKey = getHalfPublishKey(year, month, half);
+      const halfVal = state.dayExceptions[halfKey];
+      if (halfVal === 'published') return true;
+      if (halfVal === 'draft') return false;
+
+      // 未設定時の後方互換：従来の月単位公開キー（__pub_YYYY-MM）を引き継ぐ
+      const monthKey = getMonthPublishKey(year, month);
+      const monthVal = state.dayExceptions[monthKey];
+      if (monthVal === 'published') return true;
+      if (monthVal === 'draft') return false;
+
       const curY = initialNow.getFullYear();
       const curM = initialNow.getMonth() + 1;
       if (year === curY && month === curM) {
@@ -541,23 +573,52 @@
       return false;
     }
 
-    async function toggleMonthPublish(year, month) {
-      const current = isMonthPublished(year, month);
-      const next = !current;
-      const key = getMonthPublishKey(year, month);
-      state.dayExceptions[key] = next ? 'published' : 'draft';
+    function isMonthPublished(year, month) {
+      return isHalfPublished(year, month, 'first') || isHalfPublished(year, month, 'second');
+    }
+
+    function getMonthPublishStatusInfo(year, month) {
+      const firstPub = isHalfPublished(year, month, 'first');
+      const secondPub = isHalfPublished(year, month, 'second');
+      const anyPub = firstPub || secondPub;
+      const allPub = firstPub && secondPub;
+      let label = '非公開';
+      let shortLabel = '非公開';
+      if (allPub) {
+        label = '前半・後半 公開中';
+        shortLabel = '全期間公開中';
+      } else if (firstPub) {
+        label = '前半のみ公開中';
+        shortLabel = '前半公開中';
+      } else if (secondPub) {
+        label = '後半のみ公開中';
+        shortLabel = '後半公開中';
+      }
+      return { firstPub, secondPub, anyPub, allPub, label, shortLabel };
+    }
+
+    async function toggleHalfPublish(year, month, half) {
+      const prevFirst = isHalfPublished(year, month, 'first');
+      const prevSecond = isHalfPublished(year, month, 'second');
+      const nextVal = half === 'first' ? !prevFirst : !prevSecond;
+      const nextFirst = half === 'first' ? nextVal : prevFirst;
+      const nextSecond = half === 'second' ? nextVal : prevSecond;
+
+      state.dayExceptions[getHalfPublishKey(year, month, 'first')] = nextFirst ? 'published' : 'draft';
+      state.dayExceptions[getHalfPublishKey(year, month, 'second')] = nextSecond ? 'published' : 'draft';
 
       const curY = initialNow.getFullYear();
       const curM = initialNow.getMonth() + 1;
       if (year === curY && month === curM) {
-        state.isPublished = next;
+        state.isPublished = nextFirst || nextSecond;
       }
 
       await executeSaveToCloud();
       renderAll();
-      alert(next
-        ? `${year}年${month}月のシフトを公開に設定しました。`
-        : `${year}年${month}月のシフトを非公開に設定しました。`
+      const halfLabel = half === 'first' ? '前半（1日〜15日）' : '後半（16日〜月末）';
+      alert(nextVal
+        ? `${year}年${month}月 ${halfLabel}のシフトを公開に設定しました。`
+        : `${year}年${month}月 ${halfLabel}のシフトを非公開に設定しました。`
       );
     }
 
@@ -735,43 +796,54 @@
       if (viewable.length >= 2) {
         const curM = viewable[0];
         const nextM = viewable[1];
-        const curPub = isMonthPublished(curM.year, curM.month);
-        const nextPub = isMonthPublished(nextM.year, nextM.month);
+        const curInfo = getMonthPublishStatusInfo(curM.year, curM.month);
+        const nextInfo = getMonthPublishStatusInfo(nextM.year, nextM.month);
 
         document.getElementById('topCardShopTitle').textContent = `${name}${curM.month}月・${nextM.month}月 シフト表`;
         if (subEl) {
           subEl.textContent = `今月（${curM.month}月）と次の月（${nextM.month}月）のシフトを確認できます`;
         }
-        statusText.textContent = `${curM.month}月: ${curPub ? '公開中' : '非公開'} / ${nextM.month}月: ${nextPub ? '公開中' : '非公開'}`;
+        statusText.textContent = `${curM.month}月: ${curInfo.shortLabel} / ${nextM.month}月: ${nextInfo.shortLabel}`;
+
+        const curBtnBadgeCls = curInfo.allPub
+          ? 'bg-emerald-100 text-emerald-800 font-semibold'
+          : (curInfo.anyPub ? 'bg-amber-100 text-amber-800 font-semibold' : 'bg-zinc-200 text-zinc-500');
+        const nextBtnBadgeCls = nextInfo.allPub
+          ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 font-semibold'
+          : (nextInfo.anyPub ? 'bg-amber-500/20 text-amber-300 border border-amber-500/30 font-semibold' : 'bg-zinc-700 text-zinc-400');
 
         if (btnContainer) {
           btnContainer.innerHTML = `
             <div class="grid grid-cols-2 gap-2.5">
-              <button onclick="openPublicShiftModal(${curM.year}, ${curM.month})" class="bg-white text-zinc-900 hover:bg-zinc-100 font-medium py-2.5 px-3 rounded-xl text-xs transition flex items-center justify-between">
+              <button onclick="openPublicShiftModal(${curM.year}, ${curM.month})" class="bg-white text-zinc-900 hover:bg-zinc-100 font-medium py-2.5 px-3 rounded-xl text-xs transition flex items-center justify-between gap-1">
                 <span>${curM.month}月（今月）</span>
-                <span class="text-[10px] px-1.5 py-0.5 rounded ${curPub ? 'bg-emerald-100 text-emerald-800 font-semibold' : 'bg-zinc-200 text-zinc-500'}">${curPub ? '公開中' : '非公開'}</span>
+                <span class="text-[10px] px-1.5 py-0.5 rounded whitespace-nowrap ${curBtnBadgeCls}">${curInfo.shortLabel}</span>
               </button>
-              <button onclick="openPublicShiftModal(${nextM.year}, ${nextM.month})" class="bg-zinc-800 hover:bg-zinc-700 text-white border border-zinc-700 font-medium py-2.5 px-3 rounded-xl text-xs transition flex items-center justify-between">
+              <button onclick="openPublicShiftModal(${nextM.year}, ${nextM.month})" class="bg-zinc-800 hover:bg-zinc-700 text-white border border-zinc-700 font-medium py-2.5 px-3 rounded-xl text-xs transition flex items-center justify-between gap-1">
                 <span>${nextM.month}月（次の月）</span>
-                <span class="text-[10px] px-1.5 py-0.5 rounded ${nextPub ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 font-semibold' : 'bg-zinc-700 text-zinc-400'}">${nextPub ? '公開中' : '非公開'}</span>
+                <span class="text-[10px] px-1.5 py-0.5 rounded whitespace-nowrap ${nextBtnBadgeCls}">${nextInfo.shortLabel}</span>
               </button>
             </div>
           `;
         }
       } else {
         const curM = viewable[0];
-        const curPub = isMonthPublished(curM.year, curM.month);
+        const curInfo = getMonthPublishStatusInfo(curM.year, curM.month);
         document.getElementById('topCardShopTitle').textContent = `${name}${curM.year}年${curM.month}月 シフト表`;
         if (subEl) {
-          subEl.textContent = '最新の確定シフト表を確認できます';
+          subEl.textContent = '公開中の確定シフト表を確認できます';
         }
-        statusText.textContent = curPub ? '公開中' : '非公開';
+        statusText.textContent = curInfo.label;
+
+        const curBtnBadgeCls = curInfo.allPub
+          ? 'bg-emerald-100 text-emerald-800 font-semibold'
+          : (curInfo.anyPub ? 'bg-amber-100 text-amber-800 font-semibold' : 'bg-zinc-200 text-zinc-500');
 
         if (btnContainer) {
           btnContainer.innerHTML = `
             <button onclick="openPublicShiftModal(${curM.year}, ${curM.month})" class="w-full bg-white text-zinc-900 hover:bg-zinc-100 font-medium py-2.5 px-4 rounded-xl text-xs transition flex items-center justify-center gap-2">
               <span>${curM.month}月のシフト表を見る</span>
-              <span class="text-[10px] px-1.5 py-0.5 rounded ${curPub ? 'bg-emerald-100 text-emerald-800 font-semibold' : 'bg-zinc-200 text-zinc-500'}">${curPub ? '公開中' : '非公開'}</span>
+              <span class="text-[10px] px-1.5 py-0.5 rounded ${curBtnBadgeCls}">${curInfo.label}</span>
             </button>
           `;
         }
@@ -789,13 +861,34 @@
       document.getElementById('printHeadingTitle').textContent = `${name} ${state.year}年${state.month}月 シフト表`;
 
       const badge = document.getElementById('adminPublishedBadge');
-      const viewingPublished = isMonthPublished(state.year, state.month);
-      if (viewingPublished) {
-        badge.textContent = '公開中';
+      const info = getMonthPublishStatusInfo(state.year, state.month);
+      badge.textContent = info.label;
+      if (info.allPub) {
         badge.className = 'no-print text-[11px] font-medium px-2.5 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200';
+      } else if (info.anyPub) {
+        badge.className = 'no-print text-[11px] font-medium px-2.5 py-0.5 rounded-md bg-amber-50 text-amber-700 border border-amber-200';
       } else {
-        badge.textContent = '非公開';
         badge.className = 'no-print text-[11px] font-medium px-2.5 py-0.5 rounded-md bg-zinc-100 text-zinc-600 border border-zinc-200';
+      }
+
+      const topHalfBadge = document.getElementById('adminTopHalfPubBadge');
+      if (topHalfBadge) {
+        topHalfBadge.innerHTML = `
+          <span class="inline-flex items-center gap-1.5 font-normal">
+            <span class="text-[10px] font-semibold px-1.5 py-0.5 rounded ${info.firstPub ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-zinc-100 text-zinc-500 border border-zinc-200'}">前半: ${info.firstPub ? '公開中' : '非公開'}</span>
+            <button onclick="toggleHalfPublish(${state.year}, ${state.month}, 'first')" class="text-[10px] px-2 py-0.5 rounded border font-medium transition ${info.firstPub ? 'bg-white text-zinc-600 border-zinc-300 hover:bg-zinc-50' : 'bg-zinc-900 text-white border-zinc-900 hover:bg-zinc-800'}">${info.firstPub ? '非公開にする' : '公開する'}</button>
+          </span>
+        `;
+      }
+
+      const bottomHalfBadge = document.getElementById('adminBottomHalfPubBadge');
+      if (bottomHalfBadge) {
+        bottomHalfBadge.innerHTML = `
+          <span class="inline-flex items-center gap-1.5 font-normal">
+            <span class="text-[10px] font-semibold px-1.5 py-0.5 rounded ${info.secondPub ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-zinc-100 text-zinc-500 border border-zinc-200'}">後半: ${info.secondPub ? '公開中' : '非公開'}</span>
+            <button onclick="toggleHalfPublish(${state.year}, ${state.month}, 'second')" class="text-[10px] px-2 py-0.5 rounded border font-medium transition ${info.secondPub ? 'bg-white text-zinc-600 border-zinc-300 hover:bg-zinc-50' : 'bg-zinc-900 text-white border-zinc-900 hover:bg-zinc-800'}">${info.secondPub ? '非公開にする' : '公開する'}</button>
+          </span>
+        `;
       }
 
       const now = new Date();
@@ -825,23 +918,45 @@
       }
 
       container.innerHTML = targets.map(t => {
-        const pub = isMonthPublished(t.year, t.month);
+        const firstPub = isHalfPublished(t.year, t.month, 'first');
+        const secondPub = isHalfPublished(t.year, t.month, 'second');
         return `
-          <div class="inline-flex items-center gap-2 bg-zinc-50 border border-zinc-200 rounded-xl px-3 py-1.5 text-xs">
-            <span class="font-medium text-zinc-700">${t.title}</span>
-            <span class="text-[10px] font-semibold px-2 py-0.5 rounded ${pub ? 'bg-emerald-100 text-emerald-800' : 'bg-zinc-200 text-zinc-600'}">
-              ${pub ? '公開中' : '非公開'}
-            </span>
-            <button
-              onclick="toggleMonthPublish(${t.year}, ${t.month})"
-              class="px-2.5 py-1 rounded-lg text-[11px] font-medium transition ${
-                pub
-                  ? 'bg-white text-zinc-700 hover:bg-zinc-100 border border-zinc-300'
-                  : 'bg-zinc-900 text-white hover:bg-zinc-800'
-              }"
-            >
-              ${pub ? '非公開にする' : '公開する'}
-            </button>
+          <div class="bg-zinc-50 border border-zinc-200 rounded-xl px-3.5 py-2.5 text-xs space-y-2">
+            <div class="font-semibold text-zinc-800">${t.title}</div>
+            <div class="flex flex-wrap items-center gap-2">
+              <div class="inline-flex items-center gap-1.5 bg-white border border-zinc-200 rounded-lg px-2.5 py-1">
+                <span class="text-zinc-700 font-medium">前半（1〜15日）</span>
+                <span class="text-[10px] font-semibold px-1.5 py-0.5 rounded ${firstPub ? 'bg-emerald-100 text-emerald-800' : 'bg-zinc-100 text-zinc-500'}">
+                  ${firstPub ? '公開中' : '非公開'}
+                </span>
+                <button
+                  onclick="toggleHalfPublish(${t.year}, ${t.month}, 'first')"
+                  class="px-2 py-0.5 rounded-md text-[11px] font-medium transition ${
+                    firstPub
+                      ? 'bg-zinc-100 text-zinc-700 hover:bg-zinc-200'
+                      : 'bg-zinc-900 text-white hover:bg-zinc-800'
+                  }"
+                >
+                  ${firstPub ? '非公開にする' : '公開する'}
+                </button>
+              </div>
+              <div class="inline-flex items-center gap-1.5 bg-white border border-zinc-200 rounded-lg px-2.5 py-1">
+                <span class="text-zinc-700 font-medium">後半（16〜月末）</span>
+                <span class="text-[10px] font-semibold px-1.5 py-0.5 rounded ${secondPub ? 'bg-emerald-100 text-emerald-800' : 'bg-zinc-100 text-zinc-500'}">
+                  ${secondPub ? '公開中' : '非公開'}
+                </span>
+                <button
+                  onclick="toggleHalfPublish(${t.year}, ${t.month}, 'second')"
+                  class="px-2 py-0.5 rounded-md text-[11px] font-medium transition ${
+                    secondPub
+                      ? 'bg-zinc-100 text-zinc-700 hover:bg-zinc-200'
+                      : 'bg-zinc-900 text-white hover:bg-zinc-800'
+                  }"
+                >
+                  ${secondPub ? '非公開にする' : '公開する'}
+                </button>
+              </div>
+            </div>
           </div>
         `;
       }).join('');
@@ -1006,12 +1121,13 @@
           tabsContainer.classList.remove('hidden');
           tabsContainer.innerHTML = viewable.map(vm => {
             const active = vm.year === publicModalYear && vm.month === publicModalMonth;
-            const pub = isMonthPublished(vm.year, vm.month);
+            const vmInfo = getMonthPublishStatusInfo(vm.year, vm.month);
+            const dotCls = vmInfo.allPub ? 'bg-emerald-400' : (vmInfo.anyPub ? 'bg-amber-400' : 'bg-zinc-400');
             return `<button onclick="switchPublicModalMonth(${vm.year}, ${vm.month})" class="px-3 py-1.5 rounded-lg font-medium transition flex items-center gap-1.5 ${
               active ? 'bg-zinc-900 text-white shadow-2xs' : 'text-zinc-600 hover:text-zinc-900'
             }">
               <span>${vm.shortLabel}</span>
-              <span class="w-1.5 h-1.5 rounded-full ${pub ? 'bg-emerald-400' : 'bg-zinc-400'}"></span>
+              <span class="w-1.5 h-1.5 rounded-full ${dotCls}"></span>
             </button>`;
           }).join('');
         } else {
@@ -1020,13 +1136,15 @@
         }
       }
 
-      const isPub = isMonthPublished(publicModalYear, publicModalMonth);
+      const info = getMonthPublishStatusInfo(publicModalYear, publicModalMonth);
       const unpubNotice = document.getElementById('publicModalUnpublishedNotice');
       const tablesWrap = document.getElementById('publicModalTablesWrap');
 
-      if (!isPub && !state.isAdmin) {
+      if (!info.anyPub && !state.isAdmin) {
         unpubNotice.classList.remove('hidden');
         tablesWrap.classList.add('hidden');
+        document.getElementById('publicTableTop').innerHTML = '';
+        document.getElementById('publicTableBottom').innerHTML = '';
         return;
       }
 
@@ -1034,8 +1152,59 @@
       tablesWrap.classList.remove('hidden');
 
       const days = getDaysForYearMonth(publicModalYear, publicModalMonth);
-      renderPublicTable('publicTableTop', days.slice(0, 15));
-      renderPublicTable('publicTableBottom', days.slice(15));
+      const lastDay = days.length;
+      const bottomUnpubTitle = document.getElementById('publicBottomHalfUnpublishedTitle');
+      if (bottomUnpubTitle) {
+        bottomUnpubTitle.textContent = `後半（16日〜${lastDay}日）のシフトは現在作成・調整中です`;
+      }
+
+      // 前半（1日〜15日）の表示制御
+      const topStatusBadge = document.getElementById('publicTopHalfStatusBadge');
+      const topUnpubBox = document.getElementById('publicTopHalfUnpublishedNotice');
+      const topTableWrap = document.getElementById('publicTableTopWrap');
+      if (info.firstPub) {
+        topStatusBadge.textContent = '公開中';
+        topStatusBadge.className = 'text-[10px] font-medium px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200';
+        topUnpubBox.classList.add('hidden');
+        topTableWrap.classList.remove('hidden');
+        renderPublicTable('publicTableTop', days.slice(0, 15));
+      } else if (state.isAdmin) {
+        topStatusBadge.textContent = '非公開（管理者プレビュー）';
+        topStatusBadge.className = 'text-[10px] font-medium px-2 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200';
+        topUnpubBox.classList.add('hidden');
+        topTableWrap.classList.remove('hidden');
+        renderPublicTable('publicTableTop', days.slice(0, 15));
+      } else {
+        topStatusBadge.textContent = '作成・調整中';
+        topStatusBadge.className = 'text-[10px] font-medium px-2 py-0.5 rounded bg-zinc-100 text-zinc-500 border border-zinc-200';
+        topUnpubBox.classList.remove('hidden');
+        topTableWrap.classList.add('hidden');
+        document.getElementById('publicTableTop').innerHTML = '';
+      }
+
+      // 後半（16日〜月末）の表示制御
+      const bottomStatusBadge = document.getElementById('publicBottomHalfStatusBadge');
+      const bottomUnpubBox = document.getElementById('publicBottomHalfUnpublishedNotice');
+      const bottomTableWrap = document.getElementById('publicTableBottomWrap');
+      if (info.secondPub) {
+        bottomStatusBadge.textContent = '公開中';
+        bottomStatusBadge.className = 'text-[10px] font-medium px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200';
+        bottomUnpubBox.classList.add('hidden');
+        bottomTableWrap.classList.remove('hidden');
+        renderPublicTable('publicTableBottom', days.slice(15));
+      } else if (state.isAdmin) {
+        bottomStatusBadge.textContent = '非公開（管理者プレビュー）';
+        bottomStatusBadge.className = 'text-[10px] font-medium px-2 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200';
+        bottomUnpubBox.classList.add('hidden');
+        bottomTableWrap.classList.remove('hidden');
+        renderPublicTable('publicTableBottom', days.slice(15));
+      } else {
+        bottomStatusBadge.textContent = '作成・調整中';
+        bottomStatusBadge.className = 'text-[10px] font-medium px-2 py-0.5 rounded bg-zinc-100 text-zinc-500 border border-zinc-200';
+        bottomUnpubBox.classList.remove('hidden');
+        bottomTableWrap.classList.add('hidden');
+        document.getElementById('publicTableBottom').innerHTML = '';
+      }
     }
 
     function closePublicShiftModal() {
